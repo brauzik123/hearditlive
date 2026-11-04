@@ -10,20 +10,8 @@ import { billing, LINEUP_SIZE, rankArtists } from '../utils/lineup';
 import { togetherCounts } from '../utils/together';
 import { guestAppearances } from '../utils/guests';
 import { summarizeFestivals } from '../utils/festivals';
+import { topSongs } from '../utils/topSongs';
 import Avatar from './Avatar';
-
-function topCounts(items, keyFn, limit) {
-  const counts = new Map();
-  for (const item of items) {
-    const key = keyFn(item);
-    if (!key) continue;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return Array.from(counts.entries())
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-    .slice(0, limit);
-}
 
 // Type size per poster row (see utils/lineup.js): one headliner, then
 // smaller type for each row further down the bill.
@@ -71,7 +59,7 @@ export default async function StatsView({ userId, owner = null }) {
   // Who you go with is about you; not shown on other people's Stats.
   const together = owner ? [] : togetherCounts(entries).slice(0, 5);
   const guests = guestAppearances(setlistRows).slice(0, 5);
-  const topSongs = topCounts(setlistRows ?? [], (s) => s.song_name, 10);
+  const mostHeard = topSongs(setlistRows ?? [], 10);
   const topVenues = topByOutings(
     entries,
     (e) => e.venue_id,
@@ -188,7 +176,7 @@ export default async function StatsView({ userId, owner = null }) {
         </section>
       )}
 
-      <RankedList title={t('stats.topSongs')} items={topSongs} countLabel={(n) => t('stats.timesHeard', { count: n })} />
+      <RankedList title={t('stats.topSongs')} items={mostHeard} countLabel={(n) => t('stats.timesHeard', { count: n })} />
       <div className="grid gap-12 md:grid-cols-2">
         <RankedList title={t('stats.topVenues')} items={topVenues} countLabel={(n) => t('stats.visits', { count: n })} />
         <RankedList title={t('stats.topCities')} items={topCities} countLabel={(n) => t('stats.visits', { count: n })} />
