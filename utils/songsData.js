@@ -1,7 +1,7 @@
 import { closeSongKey, normalizeSongName } from './normalize';
 import { fetchAll, fetchAllIn } from './fetchAll';
 import { checked } from './checked';
-import { VARIANT_RELEASE } from './releases';
+import { VARIANT_RELEASE, isVariantRelease } from './releases';
 import { songCountsFor } from './showArtists';
 import { refreshPlan } from './catalogRefresh';
 
@@ -242,8 +242,16 @@ export async function getArtistSongs(supabase, userId, artistId) {
   // Album tracks first, so a song that's on an album is shown there and not
   // again as a single or feature (older lookups can have saved it twice).
   // Albums of remixes or chopped/instrumental versions are never shown, even
-  // if an older sync stored one.
-  const shownAlbums = (albumRows ?? []).filter((album) => !VARIANT_RELEASE.test(album.name));
+  // if an older sync stored one, and neither is an album of nothing but
+  // chopped copies under a plain name ("CHOPTANE"), which would otherwise
+  // claim the original album's songs.
+  const storedTracks = new Map();
+  (catalogSongs ?? []).forEach((song) => {
+    if (song.album_id) storedTracks.set(song.album_id, [...(storedTracks.get(song.album_id) ?? []), song]);
+  });
+  const shownAlbums = (albumRows ?? []).filter(
+    (album) => !VARIANT_RELEASE.test(album.name) && !isVariantRelease(storedTracks.get(album.id) ?? [])
+  );
   const albumDate = new Map(shownAlbums.map((album) => [album.id, album.release_date ?? '9999']));
   // Oldest album first, then everything else: a heard song counts once, on
   // the release it first came out on, never again on a later remix or
