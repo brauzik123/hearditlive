@@ -49,6 +49,8 @@ describe('chopped & screwed versions', () => {
   it('match the original song', () => {
     expect(normalizeSongName('Raindrops (Insane) [with Travis Scott] - ChoppedNotSlopped')).toBe(normalizeSongName('Raindrops (Insane) [with Travis Scott]'));
     expect(normalizeSongName('Mo Bamba - Chopped & Screwed')).toBe('mo bamba');
+    expect(normalizeSongName('Heaven or Hell - CHOPNOTSLOP REMIX')).toBe('heaven or hell');
+    expect(normalizeSongName('3am - CHOPNOTSLOP')).toBe('3am');
   });
 });
 

@@ -8,6 +8,7 @@ import {
   bestEdition,
   preferPlainTracks,
   variantShare,
+  isVariantRelease,
   officialSpelling,
   orderReleases,
   pickEditions,
@@ -232,6 +233,34 @@ describe('chopped, slowed and other whole-album variants', () => {
   it('still keeps remix singles, which are guest appearances', () => {
     const single = release({ id: 's', name: 'Congratulations (Remix)', type: 'single', tracks: 1 });
     expect(pickEditions([single]).map((r) => r.id)).toEqual(['s']);
+  });
+
+  it('drops ChopNotSlop re-releases (Don Toliver)', () => {
+    const kept = pickEditions([
+      release({ id: 'og', name: 'Heaven Or Hell', tracks: 12, date: '2020-03-13' }),
+      release({ id: 'cns', name: 'Heaven Or Hell (CHOPNOTSLOP REMIX)', tracks: 12, date: '2020-04-17' }),
+    ]);
+    expect(kept.map((r) => r.id)).toEqual(['og']);
+  });
+
+  it('keeps the oldest of two equally long editions', () => {
+    const [picked] = pickEditions([
+      release({ id: 'later', name: 'Album (2024 Edition)', tracks: 12, date: '2024-01-01' }),
+      release({ id: 'first', name: 'Album', tracks: 12, date: '2020-01-01' }),
+    ]);
+    expect(picked.id).toBe('first');
+  });
+
+  it('recognises an all-chopped album under its own name (CHOPTANE)', () => {
+    const choptane = ['E85 - CHOPNOTSLOP REMIX', 'TMU - CHOPNOTSLOP REMIX', 'Rosary (feat. Travis Scott) - CHOPNOTSLOP REMIX'].map((name) => ({ name }));
+    expect(isVariantRelease(choptane)).toBe(true);
+    expect(isVariantRelease([{ name: 'E85' }, { name: 'TMU' }, { name: 'Tuition Remix (feat. Lil Baby)' }])).toBe(false);
+    expect(isVariantRelease([])).toBe(false);
+  });
+
+  it('keeps a single EP that has the real song next to its versions', () => {
+    const ep = ['One Of The Girls', 'One Of The Girls - Sped Up', 'One Of The Girls - Slowed', 'One Of The Girls - Instrumental'];
+    expect(isVariantRelease(ep.map((name) => ({ name })))).toBe(false);
   });
 
   it('keeps albums whose names only look similar', () => {

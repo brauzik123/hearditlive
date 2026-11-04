@@ -18,6 +18,7 @@ import {
   bestEdition,
   preferPlainTracks,
   variantShare,
+  isVariantRelease,
   officialSpelling,
   orderReleases,
   pickEditions,
@@ -156,7 +157,13 @@ async function syncCatalog(supabase, artist) {
     }
     tracklists[i] = preferPlainTracks(tracklists[i]);
   }
-  const { albums, songs } = buildCatalog(releases, tracklists, resolved.spotify_id);
+  // Albums that turn out to be all chopped/slowed copies are left out.
+  const keep = releases.map((_, i) => !isVariantRelease(tracklists[i]));
+  const { albums, songs } = buildCatalog(
+    releases.filter((_, i) => keep[i]),
+    tracklists.filter((_, i) => keep[i]),
+    resolved.spotify_id
+  );
 
   const { error } = await supabase.rpc('replace_artist_catalog', {
     p_artist_id: artist.id,

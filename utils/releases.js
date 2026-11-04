@@ -26,9 +26,10 @@ export const LIVE_RELEASE = /(^|\s|\(|\[|-\s*)live(\s+(at|from|in|on)\b|\s*[)\]]
 
 // Whole albums re-released as a sound treatment: chopped & screwed
 // ("HEROES & VILLAINS [ChoppedNotSlopped]"), slowed, sped up, instrumental,
-// a cappella, or an EP of remixes ("(Love Below Remixes)"). Same songs, so
+// a cappella, or an EP of remixes ("(Love Below Remixes)"). Also
+// "(CHOPNOTSLOP REMIX)", OG Ron C's spelling (Don Toliver). Same songs, so
 // they'd crowd out the original edition.
-export const VARIANT_RELEASE = /\b(chopped|screwed|slowed|sped[\s-]?up|instrumentals?|a[\s-]?cappella|acapella|remixes)/i;
+export const VARIANT_RELEASE = /\b(chopped|chop\s*not\s*slop|screwed|slowed|sped[\s-]?up|instrumentals?|a[\s-]?cappella|acapella|remixes)/i;
 
 export function pickEditions(allReleases) {
   // Only albums and EPs are dropped as variants: a remix single someone else
@@ -44,7 +45,10 @@ export function pickEditions(allReleases) {
     byKey.get(key).push(release);
   });
   const picked = [...byKey.values()].map((editions) => {
-    const [best, ...alternates] = [...editions].sort((a, b) => b.total_tracks - a.total_tracks);
+    // On a tie, the oldest: the original rather than a later re-release.
+    const [best, ...alternates] = [...editions].sort(
+      (a, b) => b.total_tracks - a.total_tracks || (a.release_date ?? '').localeCompare(b.release_date ?? '')
+    );
     return { ...best, alternates };
   });
   // Albums first, then EPs, then singles, and oldest first within each:
@@ -61,7 +65,7 @@ export function pickEditions(allReleases) {
 // slowed, sped up, instrumental, a cappella ("Raindrops (Insane) -
 // ChoppedNotSlopped"). Editions like "HEROES & VILLAINS (Villains Version)"
 // mix these with the originals without saying so in the name.
-const VARIANT_TRACK = /([-–—(\[]\s*)(chopped|screwed|slowed|sped[\s-]?up|instrumental|a[\s-]?cappella|acapella)/i;
+const VARIANT_TRACK = /([-–—(\[]\s*)(chopped|chop\s*not\s*slop|screwed|slowed|sped[\s-]?up|instrumental|a[\s-]?cappella|acapella)/i;
 export const isVariantTrack = (track) => VARIANT_TRACK.test(track.name);
 
 // Share of a tracklist that's variant tracks (0–1).
@@ -69,6 +73,12 @@ export function variantShare(tracks) {
   if (!tracks?.length) return 0;
   return tracks.filter(isVariantTrack).length / tracks.length;
 }
+
+// A release of nothing but variant tracks, under a name that doesn't say so
+// ("CHOPTANE", Don Toliver's chopped OCTANE): not an album of its own. Only
+// when every track is one: a single EP of a song plus its sped-up and
+// instrumental versions ("One of the Girls") still holds the real song.
+export const isVariantRelease = (tracks) => tracks.length > 0 && variantShare(tracks) === 1;
 
 // The tracklist without variant tracks whose original is also on it, so the
 // plain "Raindrops (Insane)" names the song, not its chopped twin.

@@ -2,7 +2,7 @@
 // setlists) against Spotify catalog titles, which don't always agree on
 // punctuation, casing, or "(feat. X)" / "- 2011 Remaster" / "- ChoppedNotSlopped"
 // style suffixes.
-const VARIANT = 'live|remix|remaster(ed)?|acoustic|demo|edit|mono|stereo|sped up|slowed|chopped|screwed|instrumental|radio edit|extended|explicit|clean|bonus( track)?';
+const VARIANT = 'live|remix|remaster(ed)?|acoustic|demo|edit|mono|stereo|sped up|slowed|chopped|chop ?not ?slop|screwed|instrumental|radio edit|extended|explicit|clean|bonus( track)?';
 
 // Round or square brackets: Spotify writes both "(with Gunna)" and
 // "[with Future & feat. Don Toliver]", "(Remastered)" and "[Bonus]".
