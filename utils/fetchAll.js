@@ -20,11 +20,14 @@ export async function fetchAll(makeQuery) {
   }
 }
 
-// fetchAll with `.in(column, values)`, split into chunks of values.
-export async function fetchAllIn(makeQuery, column, values) {
+// fetchAll with `.in(column, values)`, split into chunks of values that are
+// fetched in parallel. A smaller chunkSize trades more requests for fewer
+// pages each: worth it when every value has many rows (an artist's songs),
+// since a chunk's pages are fetched one after another.
+export async function fetchAllIn(makeQuery, column, values, chunkSize = IN_CHUNK) {
   if (!values.length) return [];
   const chunks = [];
-  for (let i = 0; i < values.length; i += IN_CHUNK) chunks.push(values.slice(i, i + IN_CHUNK));
+  for (let i = 0; i < values.length; i += chunkSize) chunks.push(values.slice(i, i + chunkSize));
   const results = await Promise.all(chunks.map((chunk) => fetchAll(() => makeQuery().in(column, chunk))));
   return results.flat();
 }

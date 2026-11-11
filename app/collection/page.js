@@ -70,9 +70,13 @@ export default function Collection() {
   useEffect(() => {
     (async () => {
       const supabase = createClient();
+      // The session saved in the browser, not a round trip to the auth
+      // server: only used to pick your shows, and the database checks the
+      // token on every row anyway.
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user;
       if (!user) return;
 
       const { data, error } = await supabase

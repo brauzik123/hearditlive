@@ -59,6 +59,14 @@ describe('fetchAllIn', () => {
     expect(table.makeQuery.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it('can split into smaller chunks, each fetched as its own request', async () => {
+    const table = fakeTable(rows(1200));
+    const ids = Array.from({ length: 30 }, (_, i) => `a${i}`);
+    const result = await fetchAllIn(table.makeQuery, 'artist_id', ids, 10);
+    expect(result).toHaveLength(120);
+    expect(table.requests).toHaveLength(3);
+  });
+
   it('makes no request for an empty list', async () => {
     const table = fakeTable(rows(5));
     expect(await fetchAllIn(table.makeQuery, 'artist_id', [])).toEqual([]);
