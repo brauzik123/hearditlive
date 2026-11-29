@@ -90,11 +90,15 @@ export function completedSongs({ shows, rows, catalog, names }) {
     const relevant = heard.filter((p) => ids.some((id) => p.onStage.has(id)));
     if (!relevant.length) continue;
 
+    // A joint album's song can name its own artist in the title too
+    // ("Stick (with JID & J. Cole …)" in J. Cole's catalog): count them once.
+    const self = words(names.get(song.artist_id));
+    const unseen = [...new Set(unknown)].filter((name) => words(name) !== self);
     const artists = ids.map((id) => {
       const dates = relevant.filter((p) => p.onStage.has(id)).map((p) => p.date ?? '');
       return { id, name: names.get(id), firstHeard: dates.length ? dates.sort()[0] || null : undefined };
     });
-    const missing = [...artists.filter((a) => a.firstHeard === undefined).map((a) => a.name), ...unknown];
+    const missing = [...artists.filter((a) => a.firstHeard === undefined).map((a) => a.name), ...unseen];
     const result = {
       name: song.name,
       artists: artists.map((a) => ({ ...a, heard: a.firstHeard !== undefined, firstHeard: a.firstHeard ?? null })),

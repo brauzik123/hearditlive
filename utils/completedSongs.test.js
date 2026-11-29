@@ -89,6 +89,14 @@ describe('completedSongs', () => {
     expect(results.every((r) => !r.sameNight)).toBe(true);
   });
 
+  it('counts an artist named in their own song title only once', () => {
+    const rows = [{ entry_id: 's4', song_name: 'Stick', guest_artist_id: 'kendrick' }];
+    const cole = new Map([...names, ['cole', 'J. Cole']]);
+    const stick = { artist_id: 'cole', name: 'Stick (with Kendrick Lamar & J. Cole feat. Kenny Mason)' };
+    const [result] = completedSongs({ shows, rows, catalog: [stick], names: cole });
+    expect(result.missing).toEqual(['J. Cole', 'Kenny Mason']);
+  });
+
   it('ignores songs nobody on them was heard playing, and songs without guests', () => {
     const rows = [
       { entry_id: 's4', song_name: 'Rosary' }, // Kendrick's show, not Rosary's artists
