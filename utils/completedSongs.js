@@ -75,28 +75,21 @@ export function completedSongs({ shows, rows, catalog, names }) {
     performances.get(key).push({ date: show.event_date, onStage });
   }
 
+  const knownByWords = new Map(known.map((a) => [words(a.name), a.id]));
+
   const results = new Map();
   for (const song of catalog) {
-    const credit = creditText(song.name);
-    if (!credit) continue;
     const key = normalizeSongName(song.name);
     const heard = performances.get(key);
     if (!heard) continue;
+    const people = song.credits?.length > 1 ? fromCredits(song, names, knownByWords) : fromTitle(song, names, known);
+    if (!people) continue;
+    const { ids, unseen } = people;
 
-    // A title naming the artist whose catalog it's in ("Moth To A Flame
-    // (with The Weeknd)" under The Weeknd) is the guest's copy of someone
-    // else's song, and the main artist isn't named anywhere in it. Skip it;
-    // the main artist's own copy counts if you've seen them.
-    if (words(credit).includes(words(names.get(song.artist_id)))) continue;
-
-    const { found, unknown } = creditedArtists(credit, known.filter((a) => a.id !== song.artist_id));
-    const ids = [song.artist_id, ...found.map((a) => a.id)];
     // A performance only counts if one of the song's artists was there
     // (another act's song with the same title doesn't).
     const relevant = heard.filter((p) => ids.some((id) => p.onStage.has(id)));
     if (!relevant.length) continue;
-
-    const unseen = [...new Set(unknown)];
     // A collaboration has at least two artists.
     if (ids.length + unseen.length < 2) continue;
     const artists = ids.map((id) => {
@@ -113,14 +106,47 @@ export function completedSongs({ shows, rows, catalog, names }) {
       // artist you've never seen can't have been there).
       sameNight: missing.length === 0 && relevant.some((p) => ids.every((id) => p.onStage.has(id))),
     };
-    // The same collaboration can be on two artists' own releases; keep one.
-    const dedupe = `${key}::${[...ids].sort().join(',')}`;
+    // The same collaboration is in several artists' catalogs (the main
+    // artist's, the guest's); keep one.
+    const dedupe = `${key}::${[...ids, ...unseen.map(words)].sort().join(',')}`;
     if (!results.has(dedupe)) results.set(dedupe, result);
   }
 
   return [...results.values()].sort(
     (a, b) => Number(b.complete) - Number(a.complete) || completedOn(b).localeCompare(completedOn(a)) || a.name.localeCompare(b.name)
   );
+}
+
+// Who's on a song, from Spotify's credits (exact, main artist first): the
+// ones you've seen as ids, the rest as names. Works for any copy of the
+// song, including a guest's or a feature.
+function fromCredits(song, names, knownByWords) {
+  const own = words(names.get(song.artist_id));
+  const ids = [];
+  const unseen = [];
+  for (const name of song.credits) {
+    const id = words(name) === own ? song.artist_id : knownByWords.get(words(name));
+    if (id) {
+      if (!ids.includes(id)) ids.push(id);
+    } else if (!unseen.includes(name)) {
+      unseen.push(name);
+    }
+  }
+  return { ids, unseen };
+}
+
+// Who's on a song, from its title alone (no credits stored yet): the
+// catalog's artist plus whoever "feat."/"with" names. A feature, or a title
+// naming the catalog's own artist ("Moth To A Flame (with The Weeknd)"
+// under The Weeknd), is someone else's song whose main artist isn't named
+// anywhere: skipped until its credits are stored.
+function fromTitle(song, names, known) {
+  if (song.is_feature) return null;
+  const credit = creditText(song.name);
+  if (!credit) return null;
+  if (words(credit).includes(words(names.get(song.artist_id)))) return null;
+  const { found, unknown } = creditedArtists(credit, known.filter((a) => a.id !== song.artist_id));
+  return { ids: [song.artist_id, ...found.map((a) => a.id)], unseen: [...new Set(unknown)] };
 }
 
 // When the last artist on it was heard: that's when it was completed (or,

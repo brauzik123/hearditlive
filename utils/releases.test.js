@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCatalog,
+  creditsOf,
   classifyHeardTrack,
   creditedName,
   editionKey,
@@ -116,6 +117,7 @@ describe('own releases vs. features', () => {
         spotify_album_id: null,
         track_number: 1,
         is_feature: true,
+        credits: null, // the test release's artists have no names
       },
     ]);
   });
@@ -321,5 +323,22 @@ describe('remix EPs', () => {
       release({ id: 'album', name: 'TA13OO', tracks: 13 }),
     ]);
     expect(kept.map((r) => r.id).sort()).toEqual(['album', 'single']);
+  });
+});
+
+describe('creditsOf', () => {
+  const named = (...names) => names.map((name, i) => ({ id: `a${i}`, name }));
+
+  it('lists everyone on a collaboration, main artist first', () => {
+    expect(creditsOf({ artists: named('Swedish House Mafia', 'The Weeknd') })).toEqual(['Swedish House Mafia', 'The Weeknd']);
+  });
+
+  it('uses the release for a one-track single with no artist list', () => {
+    expect(creditsOf({ id: 's', name: 'Rosary' }, { artists: named('Don Toliver', 'Travis Scott') })).toEqual(['Don Toliver', 'Travis Scott']);
+  });
+
+  it('keeps nothing for a solo song', () => {
+    expect(creditsOf({ artists: named('Gemstone') })).toBeNull();
+    expect(creditsOf({}, null)).toBeNull();
   });
 });

@@ -30,18 +30,18 @@ export async function getCompletedSongs(supabase, userId) {
   for (const show of shows) for (const a of show.billed) names.set(a.id, a.name);
   for (const row of rows) if (row.guest_artist_id && row.guest?.name) names.set(row.guest_artist_id, row.guest.name);
 
-  const catalog = await fetchAllIn(
-    () =>
-      supabase
-        .from('songs')
-        .select('id, artist_id, name')
-        .eq('is_feature', false)
-        .not('spotify_track_id', 'is', null)
-        .or(HAS_GUESTS),
-    'artist_id',
-    [...names.keys()],
-    10
-  );
+  return completedSongs({ shows, rows, catalog: await loadCollaborations(supabase, [...names.keys()]), names });
+}
 
-  return completedSongs({ shows, rows, catalog, names });
+// Songs with Spotify's credits stored (any copy, features included), plus
+// own songs whose title names guests. Before migration 0029 there's no
+// credits column: titles only.
+async function loadCollaborations(supabase, artistIds) {
+  const query = (fields, filter) => () =>
+    supabase.from('songs').select(fields).not('spotify_track_id', 'is', null).or(filter);
+  try {
+    return await fetchAllIn(query('id, artist_id, name, is_feature, credits', `${HAS_GUESTS},credits.not.is.null`), 'artist_id', artistIds, 10);
+  } catch {
+    return fetchAllIn(query('id, artist_id, name, is_feature', HAS_GUESTS), 'artist_id', artistIds, 10);
+  }
 }

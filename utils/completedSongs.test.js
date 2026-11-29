@@ -99,6 +99,48 @@ describe('completedSongs', () => {
     expect(completedSongs({ shows: shows2, rows, catalog: [moth], names: weeknd })).toEqual([]);
   });
 
+  describe('with Spotify credits stored', () => {
+    const weeknd = new Map([...names, ['weeknd', 'The Weeknd'], ['carti', 'Playboi Carti']]);
+    const shows2 = [...shows, show('s5', '2026-08-05', 'weeknd'), show('s8', '2024-07-14', 'carti')];
+
+    it('knows the guest’s copy is someone else’s song, and who is missing', () => {
+      const rows = [{ entry_id: 's5', song_name: 'Moth To A Flame' }];
+      const moth = { artist_id: 'weeknd', name: 'Moth To A Flame (with The Weeknd)', credits: ['Swedish House Mafia', 'The Weeknd'] };
+      const [result] = completedSongs({ shows: shows2, rows, catalog: [moth], names: weeknd });
+      expect(result).toMatchObject({ complete: false, missing: ['Swedish House Mafia'] });
+      expect(result.artists.map((a) => [a.name, a.heard])).toEqual([['The Weeknd', true]]);
+    });
+
+    it('counts a feature, whose title doesn’t name the main artist', () => {
+      // "GOOD CREDIT" is Playboi Carti's, with Kendrick Lamar on it.
+      const rows = [
+        { entry_id: 's8', song_name: 'GOOD CREDIT' },
+        { entry_id: 's4', song_name: 'Good Credit' },
+      ];
+      const good = { artist_id: 'kendrick', name: 'GOOD CREDIT', is_feature: true, credits: ['Playboi Carti', 'Kendrick Lamar'] };
+      const [result] = completedSongs({ shows: shows2, rows, catalog: [good], names: weeknd });
+      expect(result).toMatchObject({ complete: true, sameNight: false });
+      expect(result.artists.map((a) => a.name)).toEqual(['Playboi Carti', 'Kendrick Lamar']);
+    });
+
+    it('shows a song once when both artists’ catalogs have it', () => {
+      const rows = [{ entry_id: 's5', song_name: 'Timeless', guest_artist_id: 'carti' }];
+      const catalog2 = [
+        { artist_id: 'weeknd', name: 'Timeless (feat Playboi Carti)' },
+        { artist_id: 'carti', name: 'Timeless (feat Playboi Carti)', is_feature: true, credits: ['The Weeknd', 'Playboi Carti'] },
+      ];
+      const results = completedSongs({ shows: shows2, rows, catalog: catalog2, names: weeknd });
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ complete: true, sameNight: true });
+    });
+
+    it('still skips a feature with no credits stored yet', () => {
+      const rows = [{ entry_id: 's4', song_name: 'GOOD CREDIT' }];
+      const good = { artist_id: 'kendrick', name: 'GOOD CREDIT', is_feature: true };
+      expect(completedSongs({ shows: shows2, rows, catalog: [good], names: weeknd })).toEqual([]);
+    });
+  });
+
   it('keeps the main artist’s copy of the same collaboration', () => {
     // Ric Flair Drip is in Offset's catalog and Metro Boomin's.
     const withOffset = new Map([...names, ['offset2', 'Offset'], ['metro', 'Metro Boomin']]);

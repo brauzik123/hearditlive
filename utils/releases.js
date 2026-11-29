@@ -126,6 +126,15 @@ export function orderReleases(releases, spotifyId) {
   ];
 }
 
+// Everyone credited on a track, main artist first, as Spotify lists them; a
+// one-track single carries no artist list of its own, so its release's is
+// used. Only kept for collaborations (null for a solo song). See Completed
+// songs (utils/completedSongs.js).
+export function creditsOf(track, release = null) {
+  const names = (track?.artists ?? release?.artists ?? []).map((a) => a.name).filter(Boolean);
+  return names.length > 1 ? names : null;
+}
+
 // `releases` in claim order (see orderReleases) and their tracklists at the
 // same index. Returns the rows replace_artist_catalog saves.
 export function buildCatalog(releases, tracklists, spotifyId) {
@@ -157,6 +166,7 @@ export function buildCatalog(releases, tracklists, spotifyId) {
         spotify_album_id: tile ? release.id : null,
         track_number: position + 1,
         is_feature: !own,
+        credits: creditsOf(track, release),
       });
     });
   });

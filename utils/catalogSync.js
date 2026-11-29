@@ -15,6 +15,7 @@ import {
   buildCatalog,
   classifyHeardTrack,
   creditedName,
+  creditsOf,
   bestEdition,
   preferPlainTracks,
   variantShare,
@@ -247,10 +248,10 @@ export async function resolveHeardSongsForArtist(supabase, artist, heardNames) {
     if (kind === 'band') {
       // The artist keeps a placeholder (so it isn't searched again); the
       // song itself goes on the band, where the Songs page looks for it.
-      bandRows.push({ artist_id: band.id, name: hit.name, album_id: null, spotify_track_id: hit.id, is_feature: false });
+      bandRows.push({ artist_id: band.id, name: hit.name, album_id: null, spotify_track_id: hit.id, is_feature: false, credits: creditsOf(hit) });
       return base;
     }
-    return { ...base, spotify_track_id: hit.id, is_feature: kind === 'feature' };
+    return { ...base, spotify_track_id: hit.id, is_feature: kind === 'feature', credits: creditsOf(hit) };
   });
 
   // Two heard names can resolve to the same track; the second becomes an
@@ -272,9 +273,15 @@ export async function resolveHeardSongsForArtist(supabase, artist, heardNames) {
     return row;
   });
 
-  const { error } = await supabase
+  let { error } = await supabase
     .from('songs')
     .upsert(deduped, { onConflict: 'artist_id,name', ignoreDuplicates: true });
+  // Before migration 0029 there's no credits column: save without it.
+  if (error?.message?.includes('credits')) {
+    ({ error } = await supabase
+      .from('songs')
+      .upsert(deduped.map(({ credits, ...row }) => row), { onConflict: 'artist_id,name', ignoreDuplicates: true }));
+  }
   if (error) console.error('heard songs upsert failed:', error.message);
 
   // One at a time: a band whose full catalog is already stored may have the
