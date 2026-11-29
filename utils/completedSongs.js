@@ -83,6 +83,12 @@ export function completedSongs({ shows, rows, catalog, names }) {
     const heard = performances.get(key);
     if (!heard) continue;
 
+    // A title naming the artist whose catalog it's in ("Moth To A Flame
+    // (with The Weeknd)" under The Weeknd) is the guest's copy of someone
+    // else's song, and the main artist isn't named anywhere in it. Skip it;
+    // the main artist's own copy counts if you've seen them.
+    if (words(credit).includes(words(names.get(song.artist_id)))) continue;
+
     const { found, unknown } = creditedArtists(credit, known.filter((a) => a.id !== song.artist_id));
     const ids = [song.artist_id, ...found.map((a) => a.id)];
     // A performance only counts if one of the song's artists was there
@@ -90,10 +96,9 @@ export function completedSongs({ shows, rows, catalog, names }) {
     const relevant = heard.filter((p) => ids.some((id) => p.onStage.has(id)));
     if (!relevant.length) continue;
 
-    // A joint album's song can name its own artist in the title too
-    // ("Stick (with JID & J. Cole …)" in J. Cole's catalog): count them once.
-    const self = words(names.get(song.artist_id));
-    const unseen = [...new Set(unknown)].filter((name) => words(name) !== self);
+    const unseen = [...new Set(unknown)];
+    // A collaboration has at least two artists.
+    if (ids.length + unseen.length < 2) continue;
     const artists = ids.map((id) => {
       const dates = relevant.filter((p) => p.onStage.has(id)).map((p) => p.date ?? '');
       return { id, name: names.get(id), firstHeard: dates.length ? dates.sort()[0] || null : undefined };

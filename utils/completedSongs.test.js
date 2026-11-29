@@ -89,12 +89,32 @@ describe('completedSongs', () => {
     expect(results.every((r) => !r.sameNight)).toBe(true);
   });
 
-  it('counts an artist named in their own song title only once', () => {
-    const rows = [{ entry_id: 's4', song_name: 'Stick', guest_artist_id: 'kendrick' }];
-    const cole = new Map([...names, ['cole', 'J. Cole']]);
-    const stick = { artist_id: 'cole', name: 'Stick (with Kendrick Lamar & J. Cole feat. Kenny Mason)' };
-    const [result] = completedSongs({ shows, rows, catalog: [stick], names: cole });
-    expect(result.missing).toEqual(['J. Cole', 'Kenny Mason']);
+  it('skips the guest’s copy of a song, whose title names the guest', () => {
+    // Moth To A Flame is Swedish House Mafia's; The Weeknd's catalog has it
+    // as "(with The Weeknd)", which doesn't say whose song it is.
+    const weeknd = new Map([...names, ['weeknd', 'The Weeknd']]);
+    const shows2 = [...shows, show('s5', '2026-08-05', 'weeknd')];
+    const rows = [{ entry_id: 's5', song_name: 'Moth To A Flame' }];
+    const moth = { artist_id: 'weeknd', name: 'Moth To A Flame (with The Weeknd)' };
+    expect(completedSongs({ shows: shows2, rows, catalog: [moth], names: weeknd })).toEqual([]);
+  });
+
+  it('keeps the main artist’s copy of the same collaboration', () => {
+    // Ric Flair Drip is in Offset's catalog and Metro Boomin's.
+    const withOffset = new Map([...names, ['offset2', 'Offset'], ['metro', 'Metro Boomin']]);
+    const shows2 = [...shows, show('s6', '2023-06-30', 'metro'), show('s7', '2024-07-14', 'offset2')];
+    const rows = [
+      { entry_id: 's6', song_name: 'Ric Flair Drip' },
+      { entry_id: 's7', song_name: 'Ric Flair Drip' },
+    ];
+    const catalog2 = [
+      { artist_id: 'offset2', name: 'Ric Flair Drip (with Metro Boomin)' },
+      { artist_id: 'metro', name: 'Ric Flair Drip (with Metro Boomin)' },
+    ];
+    const results = completedSongs({ shows: shows2, rows, catalog: catalog2, names: withOffset });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ complete: true, sameNight: false });
+    expect(results[0].artists.map((a) => a.name)).toEqual(['Offset', 'Metro Boomin']);
   });
 
   it('ignores songs nobody on them was heard playing, and songs without guests', () => {
