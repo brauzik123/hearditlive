@@ -13,6 +13,11 @@ const nextConfig = {
   // Lets phones on the home network open the dev server by this PC's LAN
   // address (dev only; no effect on production builds).
   allowedDevOrigins: ['192.168.1.12'],
+  // The poster image reads its fonts from disk (app/api/poster/render.js);
+  // make sure they ship with that route.
+  outputFileTracingIncludes: {
+    '/api/poster': ['./assets/fonts/*.woff'],
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

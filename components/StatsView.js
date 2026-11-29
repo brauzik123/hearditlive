@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Map as MapIcon, Ticket } from 'lucide-react';
 import { createClient } from '../utils/supabase/server';
 import { getI18n } from '../i18n/server';
 import { cityName } from '../utils/placeNames';
@@ -96,6 +96,22 @@ export default async function StatsView({ userId, owner = null }) {
                 ))}
               </p>
             ))}
+          </div>
+        )}
+        {!owner && lineup.length > 0 && (
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link
+              href="/stats/poster"
+              className="flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-bold text-brand-foreground transition hover:brightness-105"
+            >
+              <Ticket size={15} /> {t('stats.posterLink')}
+            </Link>
+            <Link
+              href="/stats/map"
+              className="flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm transition hover:border-brand"
+            >
+              <MapIcon size={15} /> {t('stats.mapLink')}
+            </Link>
           </div>
         )}
         <dl className="mt-4 grid w-full grid-cols-3 gap-y-5 border-t border-dashed border-border pt-6 sm:grid-cols-5">
