@@ -7,6 +7,7 @@ import { createClient } from '../../utils/supabase/client';
 import { useI18n } from '../../i18n/client';
 import { copyFromFriend, emptyForm, entryToForm, ENTRY_FORM_SELECT, STEPS } from './_lib/entryForm';
 import { saveEntry } from './_lib/saveEntry';
+import { reportError } from '../../utils/reportError';
 import { EntryTypeToggle, StepProgress } from './_components/fields';
 import { BasicsSection } from './_components/BasicsSection';
 import { DetailsSection } from './_components/DetailsSection';
@@ -129,6 +130,7 @@ export default function LogPage() {
       // renders fresh data anyway.
       router.push(`/entry/${entryId}`);
     } catch (err) {
+      reportError(editId ? 'edit show' : 'save show', err);
       setError(err.message ?? t('log.saveFailed'));
       setSaving(false);
     }

@@ -27,6 +27,7 @@ export const LIMITS = {
   ],
   venueResolve: [{ scope: 'user', max: 30, window: MINUTE }],
   accountDelete: [{ scope: 'user', max: 5, window: HOUR }],
+  clientError: [{ scope: 'user', max: 20, window: HOUR }],
   // Spotify's limit is unpublished and going over it has cost a block of
   // almost a day, twice, so the whole app spends it slowly. A full sync is
   // dozens of requests; a backlog of new artists drains over a day or two.

@@ -33,8 +33,12 @@ async function resolveVenue(form) {
       setlistfmVenueId: form.setlistfmVenueId,
     }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
+  // Anything but our JSON (e.g. the login page, after a redirect when the
+  // session didn't reach the server) gets a readable error, not a parse one.
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.id) {
+    throw new Error(data?.error ?? `Venue lookup failed (${res.status}${res.redirected ? ', redirected' : ''})`);
+  }
   return data.id;
 }
 
