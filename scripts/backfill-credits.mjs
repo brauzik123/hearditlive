@@ -7,7 +7,7 @@
 // Gentle on Spotify: one track every 2 seconds, and it stops at the first
 // "slow down" (setting the app-wide pause the app itself respects).
 //
-// Run from the project folder: node scripts/backfill-credits.mjs [--dry-run]
+// Run from the project folder: node scripts/backfill-credits.mjs [--dry-run] [--limit=N]
 import fs from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
@@ -16,6 +16,7 @@ for (const line of fs.readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
   if (i > 0 && !line.startsWith('#')) process.env[line.slice(0, i)] ??= line.slice(i + 1);
 }
 const dryRun = process.argv.includes('--dry-run');
+const limit = Number(process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1]) || Infinity;
 const PACE_MS = 2000;
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
 
@@ -82,6 +83,7 @@ const todo = songs.filter(
     heard.has(songKey(s.name)) &&
     (s.is_feature || words(creditText(s.name)).includes(words(nameOf.get(s.artist_id))))
 );
+todo.splice(limit);
 console.log(`${todo.length} songs to look up, about ${Math.ceil((todo.length * PACE_MS) / 60000)} min${dryRun ? ' (dry run: nothing is fetched or saved)' : ''}`);
 if (dryRun) {
   for (const s of todo.slice(0, 20)) console.log(`  ${nameOf.get(s.artist_id)}: ${s.name}`);
@@ -96,19 +98,48 @@ const tokenRes = await fetch('https://accounts.spotify.com/api/token', {
 });
 const { access_token: token } = await tokenRes.json();
 
-let saved = 0;
-let solo = 0;
-for (const [i, song] of todo.entries()) {
-  const res = await fetch(`https://api.spotify.com/v1/tracks/${song.spotify_track_id}`, { headers: { Authorization: `Bearer ${token}` } });
+// A one-track single is stored under its release's id, not the track's (the
+// sync skips a request that way; see tracksOf in utils/catalogSync.js), so
+// an id can be either. Features are nearly always such singles: ask for a
+// release first there, a track first otherwise, and the other on a 404.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+class SlowDown extends Error {}
+async function spotify(path) {
+  const res = await fetch(`https://api.spotify.com/v1/${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (res.status === 429) {
     const wait = Number(res.headers.get('Retry-After') ?? '60');
     await db.from('service_status').upsert({ service: 'spotify', blocked_until: new Date(Date.now() + wait * 1000).toISOString() });
-    console.log(`Spotify asked to slow down (retry after ${wait}s). Stopped after ${i} of ${todo.length}; run again later to finish.`);
+    throw new SlowDown(`retry after ${wait}s`);
+  }
+  return res.ok ? res.json() : null;
+}
+async function artistsOf(song) {
+  const asTrack = async () => (await spotify(`tracks/${song.spotify_track_id}`))?.artists;
+  const asRelease = async () => {
+    const release = await spotify(`albums/${song.spotify_track_id}`);
+    return release && (release.tracks?.items?.length === 1 ? release.tracks.items[0].artists : release.artists);
+  };
+  const [first, second] = song.is_feature ? [asRelease, asTrack] : [asTrack, asRelease];
+  const found = await first();
+  if (found) return found;
+  await sleep(PACE_MS);
+  return second();
+}
+
+let saved = 0;
+let solo = 0;
+let missing = 0;
+for (const [i, song] of todo.entries()) {
+  let found;
+  try {
+    found = await artistsOf(song);
+  } catch (err) {
+    if (!(err instanceof SlowDown)) throw err;
+    console.log(`Spotify asked to slow down (${err.message}). Stopped after ${i} of ${todo.length}; run again later to finish.`);
     break;
   }
-  if (res.ok) {
-    const track = await res.json();
-    const credits = (track.artists ?? []).map((a) => a.name).filter(Boolean);
+  if (found) {
+    const credits = found.map((a) => a.name).filter(Boolean);
     if (credits.length > 1) {
       const { error } = await db.from('songs').update({ credits }).eq('id', song.id);
       if (error) {
@@ -120,9 +151,12 @@ for (const [i, song] of todo.entries()) {
       solo += 1;
     }
   } else {
-    console.log(`  skipped ${song.name}: Spotify answered ${res.status}`);
+    missing += 1;
+    console.log(`  not on Spotify any more: ${nameOf.get(song.artist_id)}: ${song.name}`);
   }
   if ((i + 1) % 25 === 0) console.log(`  ${i + 1}/${todo.length}`);
-  await new Promise((r) => setTimeout(r, PACE_MS));
+  await sleep(PACE_MS);
 }
-console.log(`Done: ${saved} songs got their artist list${solo ? `, ${solo} turned out to be solo` : ''}.`);
+console.log(
+  `Done: ${saved} songs got their artist list${solo ? `, ${solo} turned out to be solo` : ''}${missing ? `, ${missing} not found` : ''}.`
+);
