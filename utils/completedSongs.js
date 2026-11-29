@@ -109,9 +109,44 @@ export function completedSongs({ shows, rows, catalog, names }) {
     if (!results.has(dedupe)) results.set(dedupe, result);
   }
 
-  // When the last artist on it was heard: that's when it was completed.
-  const completedOn = (r) => r.artists.reduce((last, a) => (a.firstHeard && a.firstHeard > last ? a.firstHeard : last), '');
   return [...results.values()].sort(
     (a, b) => Number(b.complete) - Number(a.complete) || completedOn(b).localeCompare(completedOn(a)) || a.name.localeCompare(b.name)
   );
+}
+
+// When the last artist on it was heard: that's when it was completed (or,
+// for one still in progress, its latest progress).
+const completedOn = (song) => song.artists.reduce((last, a) => (a.firstHeard && a.firstHeard > last ? a.firstHeard : last), '');
+
+// Everyone on the song, including artists you've never seen.
+export const artistCount = (song) => song.artists.length + song.missing.filter((name) => !song.artists.some((a) => a.name === name)).length;
+
+export const COMPLETED_SORTS = ['artists', 'recent', 'name'];
+
+export function sortCompleted(songs, sort) {
+  const byRecent = (a, b) => completedOn(b).localeCompare(completedOn(a));
+  const compare = {
+    artists: (a, b) => artistCount(b) - artistCount(a) || byRecent(a, b) || a.name.localeCompare(b.name),
+    recent: (a, b) => byRecent(a, b) || a.name.localeCompare(b.name),
+    name: (a, b) => a.name.localeCompare(b.name),
+  }[sort];
+  return compare ? [...songs].sort(compare) : songs;
+}
+
+// status: 'complete', 'oneToGo' (exactly one artist missing) or 'progress'
+// (anything not complete). artist: an artist name on the song, or null.
+export function filterCompleted(songs, { status = 'complete', artist = null, sameNight = false } = {}) {
+  return songs.filter(
+    (song) =>
+      (status === 'complete' ? song.complete : status === 'oneToGo' ? song.missing.length === 1 : !song.complete) &&
+      (!artist || song.artists.some((a) => a.name === artist) || song.missing.includes(artist)) &&
+      (!sameNight || song.sameNight)
+  );
+}
+
+// Artists on these songs, most songs first, for the artist filter.
+export function completedArtists(songs) {
+  const counts = new Map();
+  for (const song of songs) for (const a of song.artists) counts.set(a.name, (counts.get(a.name) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 }

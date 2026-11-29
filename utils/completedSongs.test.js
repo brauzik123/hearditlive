@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completedSongs, creditedArtists, creditText } from './completedSongs';
+import { artistCount, completedArtists, completedSongs, creditedArtists, creditText, filterCompleted, sortCompleted } from './completedSongs';
 
 describe('creditText', () => {
   it('finds the guests in a title', () => {
@@ -110,5 +110,45 @@ describe('completedSongs', () => {
       ['Had Enough (feat. Quavo & Offset)', false],
       ['Never Heard (feat. Travis Scott)', false],
     ]);
+  });
+});
+
+describe('sorting and filtering', () => {
+  const song = (name, artists, { missing = [], sameNight = false } = {}) => ({
+    name,
+    artists: artists.map(([artistName, firstHeard]) => ({ id: artistName, name: artistName, heard: !!firstHeard, firstHeard })),
+    missing,
+    complete: missing.length === 0,
+    sameNight,
+  });
+  const songs = [
+    song('Rosary', [['Don', '2024-01-01'], ['Travis', '2025-01-01']]),
+    song('Trance', [['Metro', '2023-01-01'], ['Travis', '2023-02-01'], ['Thug', '2023-03-01']], { sameNight: true }),
+    song('Had Enough', [['Don', '2024-01-01'], ['Quavo', '2024-05-01'], ['Offset', null]], { missing: ['Offset'] }),
+    song('K9', [['Don', '2026-01-01']], { missing: ['SahBabii', 'Someone'] }),
+  ];
+  const names = (list) => list.map((s) => s.name);
+
+  it('counts everyone on a song, seen or not', () => {
+    expect(songs.map(artistCount)).toEqual([2, 3, 3, 3]);
+  });
+
+  it('sorts by most artists, then most recent', () => {
+    expect(names(sortCompleted(songs, 'artists'))).toEqual(['K9', 'Had Enough', 'Trance', 'Rosary']);
+    expect(names(sortCompleted(songs, 'recent'))).toEqual(['K9', 'Rosary', 'Had Enough', 'Trance']);
+    expect(names(sortCompleted(songs, 'name'))).toEqual(['Had Enough', 'K9', 'Rosary', 'Trance']);
+  });
+
+  it('filters by status, artist and same night', () => {
+    expect(names(filterCompleted(songs))).toEqual(['Rosary', 'Trance']);
+    expect(names(filterCompleted(songs, { status: 'oneToGo' }))).toEqual(['Had Enough']);
+    expect(names(filterCompleted(songs, { status: 'progress' }))).toEqual(['Had Enough', 'K9']);
+    expect(names(filterCompleted(songs, { artist: 'Travis' }))).toEqual(['Rosary', 'Trance']);
+    expect(names(filterCompleted(songs, { status: 'progress', artist: 'SahBabii' }))).toEqual(['K9']);
+    expect(names(filterCompleted(songs, { sameNight: true }))).toEqual(['Trance']);
+  });
+
+  it('lists the artists, most songs first', () => {
+    expect(completedArtists(songs).slice(0, 2)).toEqual(['Don', 'Travis']);
   });
 });

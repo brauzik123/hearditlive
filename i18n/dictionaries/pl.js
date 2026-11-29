@@ -394,11 +394,20 @@ const pl = {
   completed: {
     title: 'Ukończone piosenki',
     subtitle: 'Kolaboracje usłyszane na żywo od każdego wykonawcy, który na nich występuje: na koncercie każdego z nich albo z gościnnym wejściem na scenę.',
-    done: 'Ukończone',
-    none: 'Jeszcze nic. Usłysz kolaborację na koncercie każdego z wykonawców albo trafiaj na gościnne wejście, a pojawi się tutaj.',
-    oneToGo: 'Brakuje jednego wykonawcy',
     oneToGoHint: 'Wystarczy usłyszeć ten utwór od brakującego wykonawcy, żeby go ukończyć.',
     sameNight: 'Jednego wieczoru',
+    status: 'Które piosenki',
+    tabs: { complete: 'Ukończone', oneToGo: 'Brakuje jednego', progress: 'W trakcie' },
+    sort: { artists: 'Najwięcej wykonawców', recent: 'Najnowsze', name: 'A–Z' },
+    artist: 'Wykonawca',
+    allArtists: 'Wszyscy wykonawcy',
+    artistCount: { one: '{count} wykonawca', few: '{count} wykonawców', many: '{count} wykonawców', other: '{count} wykonawcy' },
+    noMatches: 'Żadna piosenka nie pasuje do filtrów.',
+    empty: {
+      complete: 'Jeszcze nic. Usłysz kolaborację na koncercie każdego z wykonawców albo złap gościnne wejście na scenę, a pojawi się tutaj.',
+      oneToGo: 'Na razie żadnej piosenki nie brakuje tylko jednego wykonawcy.',
+      progress: 'Brak kolaboracji w trakcie.',
+    },
   },
   songs: {
     asGuest: 'gościnnie',

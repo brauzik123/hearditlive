@@ -387,11 +387,20 @@ const en = {
   completed: {
     title: 'Completed songs',
     subtitle: 'Collaborations you have heard live from every artist on them: at each one’s show, or with them on stage as a guest.',
-    done: 'Completed',
-    none: 'None yet. Hear a collab at each artist’s show, or catch the guest coming out, and it lands here.',
-    oneToGo: 'One artist to go',
     oneToGoHint: 'Catch the missing artist performing it and the song is complete.',
     sameNight: 'Same night',
+    status: 'Which songs',
+    tabs: { complete: 'Completed', oneToGo: 'One to go', progress: 'In progress' },
+    sort: { artists: 'Most artists', recent: 'Most recent', name: 'A–Z' },
+    artist: 'Artist',
+    allArtists: 'All artists',
+    artistCount: { one: '{count} artist on it', other: '{count} artists on it' },
+    noMatches: 'No songs match these filters.',
+    empty: {
+      complete: 'None yet. Hear a collab at each artist’s show, or catch the guest coming out, and it lands here.',
+      oneToGo: 'Nothing one artist away right now.',
+      progress: 'No collaborations in progress.',
+    },
   },
   songs: {
     asGuest: 'as a guest',
