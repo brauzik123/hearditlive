@@ -391,6 +391,15 @@ const pl = {
     deleteMismatch: 'To nie jest Twoja nazwa użytkownika.',
     deleteFailed: 'Nie udało się usunąć konta. Spróbuj ponownie.',
   },
+  completed: {
+    title: 'Ukończone piosenki',
+    subtitle: 'Kolaboracje usłyszane na żywo od każdego wykonawcy, który na nich występuje: na koncercie każdego z nich albo z gościnnym wejściem na scenę.',
+    done: 'Ukończone',
+    none: 'Jeszcze nic. Usłysz kolaborację na koncercie każdego z wykonawców albo trafiaj na gościnne wejście, a pojawi się tutaj.',
+    oneToGo: 'Brakuje jednego wykonawcy',
+    oneToGoHint: 'Wystarczy usłyszeć ten utwór od brakującego wykonawcy, żeby go ukończyć.',
+    sameNight: 'Jednego wieczoru',
+  },
   songs: {
     asGuest: 'gościnnie',
     asGuestHint: 'Usłyszane podczas gościnnego występu na cudzym koncercie',
@@ -404,6 +413,7 @@ const pl = {
     search: 'Szukaj wykonawców',
     empty: 'Dodaj setlisty do koncertów, a każda usłyszana piosenka zostanie tu policzona.',
     emptyOf: 'Na razie pusto.',
+    completedLink: 'Ukończone piosenki',
     noMatches: 'Brak pasujących wykonawców.',
     syncing: 'Aktualizacja',
     syncingCatalog: 'Pobieram pełną dyskografię…',

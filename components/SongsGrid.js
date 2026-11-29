@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, Music2, Loader2, ArrowLeft } from 'lucide-react';
+import { Search, Music2, Loader2, ArrowLeft, CheckCheck } from 'lucide-react';
 import { useI18n } from '../i18n/client';
 import { syncArtistPaced } from '../utils/artistSyncClient';
 import { SONG_SORTS, sortSongArtists } from '../utils/songsSort';
@@ -91,6 +91,14 @@ export default function SongsGrid({ artists, basePath, owner = null }) {
         <p className="mt-1 max-w-prose text-sm text-muted">
           {owner ? t('songs.subtitleOf', { name: owner.username }) : t('songs.subtitle')}
         </p>
+        {!owner && artists.length > 0 && (
+          <Link
+            href="/songs/completed"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-1.5 text-sm transition hover:border-brand"
+          >
+            <CheckCheck size={15} className="text-brand" /> {t('songs.completedLink')}
+          </Link>
+        )}
       </div>
 
       {artists.length > 1 && (

@@ -1,0 +1,117 @@
+import { normalizeSongName } from './normalize';
+
+// "Completed" songs: a collaboration you've heard live from every artist on
+// it. A song is one of an artist's own songs whose title names the others
+// ("Rosary (feat. Travis Scott)", "Trance (with Travis Scott & Young Thug)").
+// Each artist on it counts once you've heard the song at a show they were
+// billed on, or while they were on stage as a guest. No Spotify needed: the
+// catalog titles already name the guests.
+
+// Words-only key for finding an artist's name inside a credit ("feat. Quavo
+// & Offset" has "quavo" and "offset").
+const words = (text) =>
+  ` ${(text ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+const SEPARATORS = /\s*(?:,|&|\+|\bx\b|\band\b|\bfeat\.?|\bft\.?|\bwith\b)\s*/i;
+
+// The guest part of a title: "(feat. A & B)", "[with A & feat. B]", or an
+// unbracketed "feat. A" at the end. Empty when the title names nobody.
+export function creditText(title) {
+  const parts = [];
+  for (const m of (title ?? '').matchAll(/[([]\s*(?:feat\.?|ft\.?|featuring|with)\s+([^)\]]+)[)\]]/gi)) parts.push(m[1]);
+  const bare = /\s(?:feat\.|ft\.|featuring)\s+(.+)$/i.exec((title ?? '').replace(/[([][^)\]]*[)\]]/g, ''));
+  if (bare) parts.push(bare[1]);
+  return parts.join(', ');
+}
+
+// Which known artists a credit names, and what's left over (artists you've
+// never seen, so the song can't be completed yet). Matching known names
+// first keeps "Tyler, The Creator" or "Simon & Garfunkel" whole.
+//   known: [{ id, name }]
+export function creditedArtists(credit, known) {
+  let rest = words(credit);
+  const found = [];
+  // Longest names first, so "Lil Uzi Vert" wins over a "Lil Uzi".
+  for (const artist of [...known].sort((a, b) => b.name.length - a.name.length)) {
+    const name = words(artist.name);
+    if (name.trim() && rest.includes(name)) {
+      found.push(artist);
+      rest = rest.replace(name, ' ');
+    }
+  }
+  const unknown = credit
+    .split(SEPARATORS)
+    .map((part) => part.trim())
+    .filter((part) => part && words(part).trim() && rest.includes(words(part)));
+  return { found, unknown };
+}
+
+// shows: [{ id, event_date, billed: [{ id, name }] }]
+// rows: setlist rows [{ entry_id, song_name, guest_artist_id }]
+// catalog: own songs with a credit in the title [{ artist_id, name }]
+// names: Map of artist id -> name, for everyone billed or on stage
+// Returns songs heard from at least one of their artists:
+//   [{ name, artists: [{ id, name, firstHeard }], missing: [names],
+//      complete, sameNight }], completed first.
+export function completedSongs({ shows, rows, catalog, names }) {
+  const showById = new Map(shows.map((s) => [s.id, s]));
+  const known = [...names].map(([id, name]) => ({ id, name }));
+
+  // Every performance of every title: who was billed, who came on stage.
+  const performances = new Map();
+  for (const row of rows) {
+    const show = showById.get(row.entry_id);
+    if (!show) continue;
+    const key = normalizeSongName(row.song_name);
+    if (!key) continue;
+    if (!performances.has(key)) performances.set(key, []);
+    const onStage = new Set(show.billed.map((a) => a.id));
+    if (row.guest_artist_id) onStage.add(row.guest_artist_id);
+    performances.get(key).push({ date: show.event_date, onStage });
+  }
+
+  const results = new Map();
+  for (const song of catalog) {
+    const credit = creditText(song.name);
+    if (!credit) continue;
+    const key = normalizeSongName(song.name);
+    const heard = performances.get(key);
+    if (!heard) continue;
+
+    const { found, unknown } = creditedArtists(credit, known.filter((a) => a.id !== song.artist_id));
+    const ids = [song.artist_id, ...found.map((a) => a.id)];
+    // A performance only counts if one of the song's artists was there
+    // (another act's song with the same title doesn't).
+    const relevant = heard.filter((p) => ids.some((id) => p.onStage.has(id)));
+    if (!relevant.length) continue;
+
+    const artists = ids.map((id) => {
+      const dates = relevant.filter((p) => p.onStage.has(id)).map((p) => p.date ?? '');
+      return { id, name: names.get(id), firstHeard: dates.length ? dates.sort()[0] || null : undefined };
+    });
+    const missing = [...artists.filter((a) => a.firstHeard === undefined).map((a) => a.name), ...unknown];
+    const result = {
+      name: song.name,
+      artists: artists.map((a) => ({ ...a, heard: a.firstHeard !== undefined, firstHeard: a.firstHeard ?? null })),
+      missing,
+      complete: missing.length === 0,
+      // Everyone on it at one show (only for a song that's complete: an
+      // artist you've never seen can't have been there).
+      sameNight: missing.length === 0 && relevant.some((p) => ids.every((id) => p.onStage.has(id))),
+    };
+    // The same collaboration can be on two artists' own releases; keep one.
+    const dedupe = `${key}::${[...ids].sort().join(',')}`;
+    if (!results.has(dedupe)) results.set(dedupe, result);
+  }
+
+  // When the last artist on it was heard: that's when it was completed.
+  const completedOn = (r) => r.artists.reduce((last, a) => (a.firstHeard && a.firstHeard > last ? a.firstHeard : last), '');
+  return [...results.values()].sort(
+    (a, b) => Number(b.complete) - Number(a.complete) || completedOn(b).localeCompare(completedOn(a)) || a.name.localeCompare(b.name)
+  );
+}

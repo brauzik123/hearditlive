@@ -384,6 +384,15 @@ const en = {
     deleteMismatch: 'That isn’t your username.',
     deleteFailed: 'The account couldn’t be deleted. Try again.',
   },
+  completed: {
+    title: 'Completed songs',
+    subtitle: 'Collaborations you have heard live from every artist on them: at each one’s show, or with them on stage as a guest.',
+    done: 'Completed',
+    none: 'None yet. Hear a collab at each artist’s show, or catch the guest coming out, and it lands here.',
+    oneToGo: 'One artist to go',
+    oneToGoHint: 'Catch the missing artist performing it and the song is complete.',
+    sameNight: 'Same night',
+  },
   songs: {
     asGuest: 'as a guest',
     asGuestHint: "Heard when they joined someone else's show as a guest",
@@ -398,6 +407,7 @@ const en = {
     empty: 'Add setlists to your shows and every song you heard is counted here.',
     emptyOf: 'Nothing here yet.',
     noMatches: 'No artists match.',
+    completedLink: 'Completed songs',
     syncing: 'Updating',
     syncingCatalog: 'Getting the full discography…',
     syncWaiting: 'Discographies download slowly to stay within Spotify limits: about one artist every 2 minutes. Keep this page open and they will keep coming.',

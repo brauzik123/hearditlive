@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { completedSongs, creditedArtists, creditText } from './completedSongs';
+
+describe('creditText', () => {
+  it('finds the guests in a title', () => {
+    expect(creditText('Rosary (feat. Travis Scott)')).toBe('Travis Scott');
+    expect(creditText('Trance (with Travis Scott & Young Thug)')).toBe('Travis Scott & Young Thug');
+    expect(creditText('I Can’t Save You (Interlude) [with Future & feat. Don Toliver]')).toBe('Future & feat. Don Toliver');
+    expect(creditText('WISH FEAT. KIDDO MARV')).toBe('KIDDO MARV');
+    expect(creditText('Gemstone')).toBe('');
+    expect(creditText('Song (Remastered 2011)')).toBe('');
+  });
+});
+
+describe('creditedArtists', () => {
+  const known = [
+    { id: 'q', name: 'Quavo' },
+    { id: 'o', name: 'Offset' },
+    { id: 't', name: 'Tyler, The Creator' },
+    { id: 'l', name: 'Lil Uzi Vert' },
+  ];
+
+  it('picks out artists you know, even with commas in their name', () => {
+    expect(creditedArtists('Quavo & Offset', known).found.map((a) => a.id)).toEqual(['o', 'q']);
+    expect(creditedArtists('Tyler, The Creator', known)).toEqual({ found: [known[2]], unknown: [] });
+  });
+
+  it('keeps the names you have never seen', () => {
+    const { found, unknown } = creditedArtists('Lil Uzi Vert & Skepta', known);
+    expect(found.map((a) => a.id)).toEqual(['l']);
+    expect(unknown).toEqual(['Skepta']);
+  });
+});
+
+describe('completedSongs', () => {
+  const names = new Map([
+    ['don', 'Don Toliver'],
+    ['travis', 'Travis Scott'],
+    ['quavo', 'Quavo'],
+    ['offset', 'Offset'],
+    ['kendrick', 'Kendrick Lamar'],
+  ]);
+  const show = (id, date, ...billed) => ({ id, event_date: date, billed: billed.map((b) => ({ id: b, name: names.get(b) })) });
+  const shows = [
+    show('s1', '2024-07-01', 'don'),
+    show('s2', '2025-03-01', 'travis'),
+    show('s3', '2025-05-01', 'quavo'),
+    show('s4', '2026-01-01', 'kendrick'),
+  ];
+  const catalog = [
+    { artist_id: 'don', name: 'Rosary (feat. Travis Scott)' },
+    { artist_id: 'don', name: 'Had Enough (feat. Quavo & Offset)' },
+    { artist_id: 'don', name: 'Never Heard (feat. Travis Scott)' },
+    { artist_id: 'kendrick', name: 'All The Stars (with SZA)' },
+    { artist_id: 'kendrick', name: 'Alright' },
+  ];
+
+  it('completes a song heard from every artist on it, at their own shows', () => {
+    const rows = [
+      { entry_id: 's1', song_name: 'Rosary' },
+      { entry_id: 's2', song_name: 'ROSARY' },
+    ];
+    const [rosary] = completedSongs({ shows, rows, catalog, names });
+    expect(rosary).toMatchObject({ name: 'Rosary (feat. Travis Scott)', complete: true, sameNight: false, missing: [] });
+    expect(rosary.artists.map((a) => [a.name, a.firstHeard])).toEqual([
+      ['Don Toliver', '2024-07-01'],
+      ['Travis Scott', '2025-03-01'],
+    ]);
+  });
+
+  it('completes it in one night when the featured artist came on stage', () => {
+    const rows = [{ entry_id: 's1', song_name: 'Rosary', guest_artist_id: 'travis' }];
+    const [rosary] = completedSongs({ shows, rows, catalog, names });
+    expect(rosary).toMatchObject({ complete: true, sameNight: true });
+  });
+
+  it('lists who is still missing', () => {
+    const rows = [
+      { entry_id: 's1', song_name: 'Had Enough' },
+      { entry_id: 's3', song_name: 'Had Enough' },
+      { entry_id: 's4', song_name: 'All the Stars' },
+    ];
+    const results = completedSongs({ shows, rows, catalog, names });
+    expect(results.map((r) => [r.name, r.complete, r.missing])).toEqual([
+      ['All The Stars (with SZA)', false, ['SZA']],
+      ['Had Enough (feat. Quavo & Offset)', false, ['Offset']],
+    ]);
+    // Never "same night" while someone on it is missing.
+    expect(results.every((r) => !r.sameNight)).toBe(true);
+  });
+
+  it('ignores songs nobody on them was heard playing, and songs without guests', () => {
+    const rows = [
+      { entry_id: 's4', song_name: 'Rosary' }, // Kendrick's show, not Rosary's artists
+      { entry_id: 's4', song_name: 'Alright' },
+    ];
+    expect(completedSongs({ shows, rows, catalog, names })).toEqual([]);
+  });
+
+  it('puts completed songs first, most recently completed first', () => {
+    const rows = [
+      { entry_id: 's1', song_name: 'Rosary' },
+      { entry_id: 's2', song_name: 'Rosary' },
+      { entry_id: 's1', song_name: 'Had Enough', guest_artist_id: 'quavo' },
+      { entry_id: 's1', song_name: 'Never Heard' },
+    ];
+    const results = completedSongs({ shows, rows, catalog, names });
+    expect(results.map((r) => [r.name, r.complete])).toEqual([
+      ['Rosary (feat. Travis Scott)', true],
+      ['Had Enough (feat. Quavo & Offset)', false],
+      ['Never Heard (feat. Travis Scott)', false],
+    ]);
+  });
+});
