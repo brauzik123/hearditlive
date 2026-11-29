@@ -396,6 +396,10 @@ const en = {
     allArtists: 'All artists',
     artistCount: { one: '{count} artist on it', other: '{count} artists on it' },
     noMatches: 'No songs match these filters.',
+    whoCounts: 'Who counts?',
+    whoCountsHint: 'Untick a name that isn’t really a performer, like a label credited over everyone. A band counts as all its members. Your choice applies to every song with that name.',
+    whoCountsFailed: 'Could not save. Try again.',
+    notCounted: 'Not counted: {names}',
     empty: {
       complete: 'None yet. Hear a collab at each artist’s show, or catch the guest coming out, and it lands here.',
       oneToGo: 'Nothing one artist away right now.',

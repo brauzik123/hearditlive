@@ -1,6 +1,6 @@
 import { fetchAll, fetchAllIn } from './fetchAll';
 import { billedArtists } from './showArtists';
-import { completedSongs } from './completedSongs';
+import { completedSongs, umbrellaCredits } from './completedSongs';
 
 // Loads what utils/completedSongs.js needs for one user, with the viewer's
 // session (so only shows they may see count).
@@ -30,7 +30,74 @@ export async function getCompletedSongs(supabase, userId) {
   for (const show of shows) for (const a of show.billed) names.set(a.id, a.name);
   for (const row of rows) if (row.guest_artist_id && row.guest?.name) names.set(row.guest_artist_id, row.guest.name);
 
-  return completedSongs({ shows, rows, catalog: await loadCollaborations(supabase, [...names.keys()]), names });
+  const [catalog, groups, choices] = await Promise.all([
+    loadCollaborations(supabase, [...names.keys()]),
+    loadBands(supabase, [...names.keys()]),
+    loadChoices(supabase, userId),
+  ]);
+  return completedSongs({ shows, rows, catalog, names, groups, ignored: ignoredNames(catalog, choices) });
+}
+
+// Names that don't count as an artist: the automatic guess (a label listed
+// over a crowd, see umbrellaCredits) with your own choices on top.
+export function ignoredNames(catalog, choices) {
+  const ignored = umbrellaCredits(catalog);
+  for (const [key, counts] of choices) {
+    if (counts) ignored.delete(key);
+    else ignored.add(key);
+  }
+  return ignored;
+}
+
+// Bands with their whole lineup known (members_checked_at, migration 0030)
+// that someone you've seen is in, or that you've seen themselves:
+// [{ id, name, members: [{ id, name }] }]. None before that migration.
+async function loadBands(supabase, artistIds) {
+  try {
+    const links = await groupLinks(supabase, 'artist_id', artistIds, 'artist_id, group_id');
+    const bandIds = [...new Set([...links.map((l) => l.group_id), ...artistIds])];
+    const bands = await fetchAllIn(
+      () => supabase.from('artists').select('id, name').not('members_checked_at', 'is', null),
+      'id',
+      bandIds
+    );
+    if (!bands.length) return [];
+    const members = await groupLinks(
+      supabase,
+      'group_id',
+      bands.map((b) => b.id),
+      'group_id, member:artists!artist_groups_artist_id_fkey(id, name)'
+    );
+    return bands.map((band) => ({
+      ...band,
+      members: members.filter((m) => m.group_id === band.id && m.member).map((m) => ({ id: m.member.id, name: m.member.name })),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// artist_groups rows for these ids. Not through fetchAll, which pages by an
+// id column this table doesn't have; a few dozen links per artist at most,
+// so batches of 100 ids stay far below the 1000-row cap.
+async function groupLinks(supabase, column, ids, fields) {
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100));
+  const results = await Promise.all(
+    batches.map(async (batch) => {
+      const { data, error } = await supabase.from('artist_groups').select(fields).in(column, batch);
+      if (error) throw new Error(error.message);
+      return data;
+    })
+  );
+  return results.flat();
+}
+
+// Your "counts / doesn't count" choices: Map of name key -> counts. None
+// before migration 0030.
+async function loadChoices(supabase, userId) {
+  const { data, error } = await supabase.from('credit_choices').select('name_key, counts').eq('user_id', userId);
+  return new Map(error ? [] : (data ?? []).map((c) => [c.name_key, c.counts]));
 }
 
 // Songs with Spotify's credits stored (any copy, features included), plus

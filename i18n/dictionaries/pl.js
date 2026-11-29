@@ -403,6 +403,10 @@ const pl = {
     allArtists: 'Wszyscy wykonawcy',
     artistCount: { one: '{count} wykonawca', few: '{count} wykonawców', many: '{count} wykonawców', other: '{count} wykonawcy' },
     noMatches: 'Żadna piosenka nie pasuje do filtrów.',
+    whoCounts: 'Kto się liczy?',
+    whoCountsHint: 'Odznacz nazwę, która nie jest wykonawcą, np. wytwórnię podpisaną nad wszystkimi. Zespół liczy się jako wszyscy jego członkowie. Wybór dotyczy każdej piosenki z tą nazwą.',
+    whoCountsFailed: 'Nie udało się zapisać. Spróbuj ponownie.',
+    notCounted: 'Nie liczy się: {names}',
     empty: {
       complete: 'Jeszcze nic. Usłysz kolaborację na koncercie każdego z wykonawców albo złap gościnne wejście na scenę, a pojawi się tutaj.',
       oneToGo: 'Na razie żadnej piosenki nie brakuje tylko jednego wykonawcy.',

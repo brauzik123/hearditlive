@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { artistCount, completedArtists, completedSongs, creditedArtists, creditText, filterCompleted, sortCompleted } from './completedSongs';
+import { artistCount, completedArtists, completedSongs, creditedArtists, creditText, filterCompleted, sortCompleted, umbrellaCredits } from './completedSongs';
 
 describe('creditText', () => {
   it('finds the guests in a title', () => {
@@ -220,5 +220,100 @@ describe('sorting and filtering', () => {
 
   it('lists the artists, most songs first', () => {
     expect(completedArtists(songs).slice(0, 2)).toEqual(['Don', 'Travis']);
+  });
+});
+
+describe('bands and umbrella credits', () => {
+  const names = new Map([
+    ['quavo', 'Quavo'],
+    ['offset', 'Offset'],
+    ['gucci', 'Gucci Mane'],
+    ['migos', 'Migos'],
+    ['jid', 'JID'],
+    ['cole', 'J. Cole'],
+    ['kenny', 'Kenny Mason'],
+  ]);
+  const show = (id, date, ...billed) => ({ id, event_date: date, billed: billed.map((b) => ({ id: b, name: names.get(b) })) });
+  const migos = { id: 'migos', name: 'Migos', members: [{ id: 'quavo', name: 'Quavo' }, { id: 'offset', name: 'Offset' }, { id: 'takeoff', name: 'Takeoff' }] };
+  const slippery = { artist_id: 'gucci', name: 'Slippery', is_feature: true, credits: ['Migos', 'Gucci Mane'] };
+
+  it('needs every member of a band, not just the band name', () => {
+    const shows = [show('s1', '2024-01-01', 'gucci'), show('s2', '2024-08-09', 'quavo'), show('s3', '2024-07-14', 'offset')];
+    const rows = ['s1', 's2', 's3'].map((entry_id) => ({ entry_id, song_name: 'Slippery' }));
+    const [song] = completedSongs({ shows, rows, catalog: [slippery], names, groups: [migos] });
+    expect(song.artists.map((a) => [a.name, a.group, a.heard])).toEqual([
+      ['Quavo', 'Migos', true],
+      ['Offset', 'Migos', true],
+      ['Takeoff', 'Migos', false],
+      ['Gucci Mane', null, true],
+    ]);
+    expect(song).toMatchObject({ complete: false, missing: ['Takeoff'] });
+    expect(artistCount(song)).toBe(4);
+  });
+
+  it('counts a show billed as the band for every member', () => {
+    const shows = [show('s1', '2018-05-01', 'migos', 'gucci')];
+    const rows = [{ entry_id: 's1', song_name: 'Slippery' }];
+    const [song] = completedSongs({ shows, rows, catalog: [slippery], names, groups: [migos] });
+    expect(song).toMatchObject({ complete: true, sameNight: true });
+  });
+
+  it('keeps a band as one artist while its members are unknown', () => {
+    const shows = [show('s1', '2024-01-01', 'gucci')];
+    const rows = [{ entry_id: 's1', song_name: 'Slippery' }];
+    const [song] = completedSongs({ shows, rows, catalog: [slippery], names });
+    expect(song.missing).toEqual(['Migos']);
+  });
+
+  it('leaves ignored names out, and says which', () => {
+    const shows = [show('s1', '2026-01-01', 'jid'), show('s2', '2026-02-01', 'cole'), show('s3', '2026-03-01', 'kenny')];
+    const rows = ['s1', 's2', 's3'].map((entry_id) => ({ entry_id, song_name: 'Stick' }));
+    const stick = { artist_id: 'jid', name: 'Stick', credits: ['Dreamville', 'JID', 'J. Cole', 'Kenny Mason', 'Sheck Wes'] };
+    const [song] = completedSongs({ shows, rows, catalog: [stick], names, ignored: new Set(['dreamville']) });
+    expect(artistCount(song)).toBe(4);
+    expect(song.missing).toEqual(['Sheck Wes']);
+    expect(song.ignored).toEqual(['Dreamville']);
+  });
+});
+
+describe('a song read from its title and from Spotify’s credits', () => {
+  it('trusts the credits, so a joint album doesn’t add its catalog’s artist', () => {
+    const names = new Map([
+      ['jid', 'JID'],
+      ['cole', 'J. Cole'],
+      ['bas', 'Bas'],
+    ]);
+    const shows = [{ id: 's1', event_date: '2026-01-01', billed: [{ id: 'jid', name: 'JID' }] }];
+    const rows = [{ entry_id: 's1', song_name: 'Costa Rica' }];
+    const catalog = [
+      { artist_id: 'cole', name: 'Costa Rica (with Bas & JID feat. Smokepurpp)' },
+      { artist_id: 'jid', name: 'Costa Rica', is_feature: true, credits: ['Dreamville', 'Bas', 'JID', 'Smokepurpp'] },
+    ];
+    const results = completedSongs({ shows, rows, catalog, names, ignored: new Set(['dreamville']) });
+    expect(results).toHaveLength(1);
+    expect(results[0].artists.map((a) => a.name)).toEqual(['Bas', 'JID']);
+    expect(results[0].missing).toEqual(['Bas', 'Smokepurpp']);
+  });
+});
+
+describe('umbrellaCredits', () => {
+  it('spots a label listed first over a crowd, never a real group', () => {
+    const catalog = [
+      { credits: ['Dreamville', 'JID', 'J. Cole', 'Kenny Mason', 'Sheck Wes'] },
+      { credits: ['Dreamville', 'EARTHGANG', 'J. Cole', 'Smino', 'Saba'] },
+      { credits: ['SB Maffija', 'Białas', 'Kinny Zimmer', 'Pedro', 'francis'] },
+      { credits: ['Migos', 'Gucci Mane'] },
+      { credits: ['Gucci Mane', 'Migos', 'Lil Yachty'] },
+      { credits: ['Metro Boomin', 'Travis Scott', 'Young Thug'] },
+    ];
+    expect([...umbrellaCredits(catalog)].sort()).toEqual(['dreamville', 'sb maffija']);
+  });
+
+  it('drops a name as soon as one song credits it like a performer', () => {
+    const catalog = [
+      { credits: ['Big Crew', 'A', 'B', 'C'] },
+      { credits: ['Big Crew', 'A'] },
+    ];
+    expect(umbrellaCredits(catalog).size).toBe(0);
   });
 });

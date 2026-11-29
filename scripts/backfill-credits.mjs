@@ -1,5 +1,6 @@
 // One-time: stores Spotify's artist list (songs.credits, migration 0029) for
 // songs that need it for Completed songs: heard songs that are a feature,
+// on a joint album (the same track in two artists' catalogs),
 // or a guest's copy whose title names the catalog's own artist ("Moth To A
 // Flame (with The Weeknd)" under The Weeknd). Catalogs downloaded from now
 // on store credits by themselves; this only covers what's already stored.
@@ -78,11 +79,22 @@ const songs = await allIn(
   artistIds,
   10
 );
-const todo = songs.filter(
+// The same Spotify track in two artists' catalogs: a joint album
+// ("Ghostface Killers" on 21 Savage, Offset & Metro Boomin's Without
+// Warning), where the title alone can't say who's on it.
+const catalogsPerTrack = new Map();
+for (const s of songs) catalogsPerTrack.set(s.spotify_track_id, (catalogsPerTrack.get(s.spotify_track_id) ?? 0) + 1);
+const needed = songs.filter(
   (s) =>
     heard.has(songKey(s.name)) &&
-    (s.is_feature || words(creditText(s.name)).includes(words(nameOf.get(s.artist_id))))
+    (s.is_feature ||
+      catalogsPerTrack.get(s.spotify_track_id) > 1 ||
+      words(creditText(s.name)).includes(words(nameOf.get(s.artist_id))))
 );
+// One lookup per track; every stored copy of it gets the answer.
+const copies = new Map();
+for (const s of needed) copies.set(s.spotify_track_id, [...(copies.get(s.spotify_track_id) ?? []), s]);
+const todo = [...copies.values()].map((group) => ({ ...group[0], ids: group.map((s) => s.id) }));
 todo.splice(limit);
 console.log(`${todo.length} songs to look up, about ${Math.ceil((todo.length * PACE_MS) / 60000)} min${dryRun ? ' (dry run: nothing is fetched or saved)' : ''}`);
 if (dryRun) {
@@ -141,7 +153,7 @@ for (const [i, song] of todo.entries()) {
   if (found) {
     const credits = found.map((a) => a.name).filter(Boolean);
     if (credits.length > 1) {
-      const { error } = await db.from('songs').update({ credits }).eq('id', song.id);
+      const { error } = await db.from('songs').update({ credits }).in('id', song.ids);
       if (error) {
         console.log(`Could not save (${error.message}). Is migration 0029 applied?`);
         break;

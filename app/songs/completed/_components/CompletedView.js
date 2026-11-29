@@ -1,12 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, Sparkles, Users } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Check, Loader2, Sparkles, Users } from 'lucide-react';
 import { useI18n } from '../../../../i18n/client';
+import { createClient } from '../../../../utils/supabase/client';
 import {
   artistCount,
   COMPLETED_SORTS,
   completedArtists,
+  creditKey,
   filterCompleted,
   sortCompleted,
 } from '../../../../utils/completedSongs';
@@ -119,6 +122,7 @@ export default function CompletedView({ songs }) {
 
 function SongCard({ song }) {
   const { t, date } = useI18n();
+  const [editing, setEditing] = useState(false);
   const unseen = song.missing.filter((name) => !song.artists.some((a) => a.name === name));
   return (
     <li className={`flex flex-col gap-2.5 rounded-xl border p-4 ${song.complete ? 'border-brand/60 bg-surface' : 'border-border'}`}>
@@ -130,9 +134,16 @@ function SongCard({ song }) {
               <Sparkles size={11} /> {t('completed.sameNight')}
             </span>
           )}
-          <span className="flex items-center gap-1 text-xs text-muted" title={t('completed.artistCount', { count: artistCount(song) })}>
+          <button
+            type="button"
+            onClick={() => setEditing((v) => !v)}
+            aria-expanded={editing}
+            title={t('completed.whoCounts')}
+            aria-label={`${t('completed.artistCount', { count: artistCount(song) })}. ${t('completed.whoCounts')}`}
+            className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs transition ${editing ? 'bg-surface-light text-foreground' : 'text-muted hover:text-foreground'}`}
+          >
             <Users size={12} /> {artistCount(song)}
-          </span>
+          </button>
         </div>
       </div>
       <ul className="flex flex-wrap gap-2">
@@ -145,6 +156,7 @@ function SongCard({ song }) {
           >
             {artist.heard && <Check size={12} className="text-brand" />}
             <span className="font-medium">{artist.name}</span>
+            {artist.group && <span className="text-muted">· {artist.group}</span>}
             {artist.firstHeard && <span className="text-muted">{date(artist.firstHeard)}</span>}
           </li>
         ))}
@@ -154,6 +166,69 @@ function SongCard({ song }) {
           </li>
         ))}
       </ul>
+      {song.ignored?.length > 0 && !editing && (
+        <p className="text-xs text-muted">{t('completed.notCounted', { names: song.ignored.join(', ') })}</p>
+      )}
+      {editing && <WhoCounts song={song} />}
     </li>
+  );
+}
+
+// Every name credited on the song, each with whether it counts as an
+// artist. A band is one switch for all its members. Saved as your choice
+// (credit_choices), so it applies to every song with that name.
+function WhoCounts({ song }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [saving, setSaving] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  const credited = [];
+  const push = (name, counts) => {
+    if (!credited.some((c) => creditKey(c.name) === creditKey(name))) credited.push({ name, counts });
+  };
+  for (const artist of song.artists) push(artist.group ?? artist.name, true);
+  for (const name of song.missing) if (!song.artists.some((a) => a.name === name)) push(name, true);
+  for (const name of song.ignored ?? []) push(name, false);
+
+  const choose = async (name, counts) => {
+    setSaving(name);
+    setFailed(false);
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const { error } = await supabase
+      .from('credit_choices')
+      .upsert({ user_id: session?.user?.id, name_key: creditKey(name), counts }, { onConflict: 'user_id,name_key' });
+    setSaving(null);
+    if (error) setFailed(true);
+    else router.refresh();
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-background/40 p-3">
+      <p className="text-xs text-muted">{t('completed.whoCountsHint')}</p>
+      <ul className="flex flex-col">
+        {credited.map(({ name, counts }) => (
+          <li key={name}>
+            <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5 text-sm">
+              <span className={counts ? '' : 'text-muted line-through'}>{name}</span>
+              <span className="flex items-center gap-2">
+                {saving === name && <Loader2 size={13} className="animate-spin text-muted" />}
+                <input
+                  type="checkbox"
+                  checked={counts}
+                  disabled={saving !== null}
+                  onChange={(e) => choose(name, e.target.checked)}
+                  className="h-4 w-4 accent-[var(--brand)]"
+                />
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {failed && <p className="text-xs text-danger">{t('completed.whoCountsFailed')}</p>}
+    </div>
   );
 }

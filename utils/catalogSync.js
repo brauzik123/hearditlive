@@ -24,7 +24,7 @@ import {
   orderReleases,
   pickEditions,
 } from './releases';
-import { findArtistMbid, getBandMemberships } from './musicbrainz';
+import { findArtistMbid, getBandMembers, getBandMemberships } from './musicbrainz';
 import { refreshPlan } from './catalogRefresh';
 import { takeBudget } from './rateLimit';
 
@@ -313,30 +313,49 @@ export async function ensureArtistGroups(supabase, artist) {
     const bands = mbid ? await getBandMemberships(mbid) : [];
 
     for (const band of bands) {
-      let { data: row } = await supabase.from('artists').select('*').eq('setlistfm_mbid', band.mbid).maybeSingle();
-      if (!row) {
-        const { data: byName } = await supabase
-          .from('artists')
-          .select('*')
-          .ilike('name', band.name.replace(/[\\%_]/g, (c) => `\\${c}`))
-          .limit(1)
-          .maybeSingle();
-        row = byName;
-      }
-      if (!row) {
-        const { data: created, error } = await supabase
-          .from('artists')
-          .insert({ name: band.name, setlistfm_mbid: band.mbid })
-          .select('*')
-          .single();
-        if (error) continue;
-        row = created;
-      }
-      if (row.id === artist.id) continue;
+      const row = await findOrCreateArtist(supabase, band);
+      if (!row || row.id === artist.id) continue;
       await supabase.from('artist_groups').upsert({ artist_id: artist.id, group_id: row.id });
+      // The whole lineup too, for Completed songs (a band counts as its people).
+      await ensureBandMembers(supabase, row);
     }
   } catch (err) {
     console.error('band lookup failed:', err.message);
   }
   await supabase.from('artists').update({ groups_checked_at: new Date().toISOString() }).eq('id', artist.id);
+}
+
+// The artist row for a MusicBrainz artist: by MusicBrainz id, else by
+// name, else a new row.
+async function findOrCreateArtist(supabase, { mbid, name }) {
+  const { data: byMbid } = await supabase.from('artists').select('*').eq('setlistfm_mbid', mbid).maybeSingle();
+  if (byMbid) return byMbid;
+  const { data: byName } = await supabase
+    .from('artists')
+    .select('*')
+    .ilike('name', name.replace(/[\\%_]/g, (c) => `\\${c}`))
+    .limit(1)
+    .maybeSingle();
+  if (byName) return byName;
+  const { data: created, error } = await supabase.from('artists').insert({ name, setlistfm_mbid: mbid }).select('*').single();
+  return error ? null : created;
+}
+
+// Everyone in a band (former members too) linked in artist_groups, and the
+// band marked as fully known (members_checked_at). Once per 30 days per
+// band, however many of its members you've seen. Before migration 0030 the
+// mark can't be saved, which only means another lookup next time.
+export async function ensureBandMembers(supabase, band) {
+  const fresh = band.members_checked_at && Date.now() - new Date(band.members_checked_at).getTime() < GROUPS_MAX_AGE_MS;
+  if (fresh || !band.setlistfm_mbid) return;
+  try {
+    const members = await getBandMembers(band.setlistfm_mbid);
+    for (const member of members) {
+      const row = await findOrCreateArtist(supabase, member);
+      if (row && row.id !== band.id) await supabase.from('artist_groups').upsert({ artist_id: row.id, group_id: band.id });
+    }
+    await supabase.from('artists').update({ members_checked_at: new Date().toISOString() }).eq('id', band.id);
+  } catch (err) {
+    console.error('band members lookup failed:', err.message);
+  }
 }
