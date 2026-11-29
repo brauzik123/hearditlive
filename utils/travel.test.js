@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityPoints, distanceKm, flagOf, homeCity, travelStats } from './travel';
+import { cityPoints, distanceKm, flagOf, homeCity, travelStats, withHome } from './travel';
 
 const WARSAW = { geoname_id: 756135, name_en: 'Warsaw', country_code: 'PL', lat: 52.2298, lng: 21.0118 };
 const KRAKOW = { geoname_id: 3094802, name_en: 'Krakow', country_code: 'PL', lat: 50.0614, lng: 19.9366 };
@@ -32,6 +32,23 @@ describe('cityPoints', () => {
   it('makes the most visited city home', () => {
     expect(homeCity(cityPoints([show(KRAKOW), show(WARSAW), show(WARSAW)])).name_en).toBe('Warsaw');
     expect(homeCity([])).toBeNull();
+  });
+
+  it('uses the home you picked instead', () => {
+    const points = cityPoints([show(KRAKOW), show(WARSAW), show(WARSAW)]);
+    expect(homeCity(points, GDYNIA).name_en).toBe('Gdynia');
+    // A city without coordinates can't be measured from.
+    expect(homeCity(points, { ...GDYNIA, lat: null }).name_en).toBe('Warsaw');
+  });
+
+  it('puts a picked home on the map even with no shows there', () => {
+    const points = cityPoints([show(WARSAW)]);
+    expect(withHome(points, GDYNIA).map((p) => [p.name_en, p.visits])).toEqual([
+      ['Warsaw', 1],
+      ['Gdynia', 0],
+    ]);
+    expect(withHome(points, WARSAW)).toBe(points);
+    expect(withHome(points, null)).toBe(points);
   });
 });
 

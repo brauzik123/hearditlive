@@ -28,9 +28,17 @@ export function cityPoints(entries) {
     .sort((a, b) => b.visits - a.visits || b.sets - a.sets || a.name_en.localeCompare(b.name_en));
 }
 
-// Your most visited city stands in for home.
-export function homeCity(points) {
+// The city you picked as home (a cities row), or else your most visited.
+export function homeCity(points, chosen = null) {
+  if (chosen?.lat != null && chosen?.lng != null) return chosen;
   return points[0] ?? null;
+}
+
+// The map's points with home among them, even if no show was there yet
+// (you live somewhere you haven't seen a concert): it gets no visits.
+export function withHome(points, home) {
+  if (!home || points.some((p) => p.geoname_id === home.geoname_id)) return points;
+  return [...points, { ...home, visits: 0, sets: 0 }];
 }
 
 // Great-circle distance in km.
