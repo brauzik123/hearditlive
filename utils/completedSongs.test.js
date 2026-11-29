@@ -123,15 +123,15 @@ describe('completedSongs', () => {
       expect(result.artists.map((a) => a.name)).toEqual(['Playboi Carti', 'Kendrick Lamar']);
     });
 
-    it('shows a song once when both artists’ catalogs have it', () => {
+    it('shows a song once when both artists’ catalogs have it, under its fullest title', () => {
       const rows = [{ entry_id: 's5', song_name: 'Timeless', guest_artist_id: 'carti' }];
       const catalog2 = [
+        { artist_id: 'carti', name: 'Timeless', is_feature: true, credits: ['The Weeknd', 'Playboi Carti'] },
         { artist_id: 'weeknd', name: 'Timeless (feat Playboi Carti)' },
-        { artist_id: 'carti', name: 'Timeless (feat Playboi Carti)', is_feature: true, credits: ['The Weeknd', 'Playboi Carti'] },
       ];
       const results = completedSongs({ shows: shows2, rows, catalog: catalog2, names: weeknd });
       expect(results).toHaveLength(1);
-      expect(results[0]).toMatchObject({ complete: true, sameNight: true });
+      expect(results[0]).toMatchObject({ name: 'Timeless (feat Playboi Carti)', complete: true, sameNight: true });
     });
 
     it('still skips a feature with no credits stored yet', () => {

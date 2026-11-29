@@ -108,8 +108,12 @@ export function completedSongs({ shows, rows, catalog, names }) {
     };
     // The same collaboration is in several artists' catalogs (the main
     // artist's, the guest's); keep one.
+    // Shown under the fullest title: "RATHER LIE (with The Weeknd)" from
+    // Carti's own copy rather than "RATHER LIE" from The Weeknd's.
     const dedupe = `${key}::${[...ids, ...unseen.map(words)].sort().join(',')}`;
-    if (!results.has(dedupe)) results.set(dedupe, result);
+    const kept = results.get(dedupe);
+    if (!kept) results.set(dedupe, result);
+    else if (result.name.length > kept.name.length) kept.name = result.name;
   }
 
   return [...results.values()].sort(
