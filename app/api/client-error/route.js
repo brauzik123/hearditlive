@@ -19,7 +19,7 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : null);
   console.error('client error:', JSON.stringify({
-    where: text(body.where, 60),
+    where: text(body.where, 120),
     message: text(body.message, 500),
     code: text(body.code, 40),
     details: text(body.details, 500),

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { RotateCw } from 'lucide-react';
 import { useI18n } from '../i18n/client';
 import ErrorScreen, { HomeLink } from '../components/ErrorScreen';
+import { reportError } from '../utils/reportError';
 
 // Shown when a page throws (e.g. a database query failed — see
 // utils/checked.js). The layout and nav stay, so the rest of the app is one
@@ -12,8 +13,16 @@ import ErrorScreen, { HomeLink } from '../components/ErrorScreen';
 export default function ErrorPage({ error, retry }) {
   const { t } = useI18n();
 
+  // Also to the server log, with the page it happened on: otherwise a crash
+  // in someone's browser leaves no trace. Server errors arrive with only a
+  // digest, which matches the full error in the server log.
   useEffect(() => {
     console.error(error);
+    reportError(`page crash ${window.location.pathname}`, {
+      message: error?.message,
+      code: error?.digest ?? null,
+      details: error?.stack?.split('\n').slice(0, 4).join(' | ') ?? null,
+    });
   }, [error]);
 
   const digest = error instanceof Error ? error.digest : null;
