@@ -8,7 +8,7 @@ import { createClient } from '../utils/supabase/client';
 import { useI18n } from '../i18n/client';
 import { syncArtistPaced } from '../utils/artistSyncClient';
 
-function Tile({ imageUrl, icon: Icon, title, heard, total, active, onClick }) {
+function Tile({ imageUrl, icon: Icon, title, subtitle, heard, total, active, onClick }) {
   const pct = total ? Math.round((heard / total) * 100) : null;
   return (
     <button
@@ -26,6 +26,7 @@ function Tile({ imageUrl, icon: Icon, title, heard, total, active, onClick }) {
       </div>
       <div className="min-w-0 px-1 pb-1">
         <h3 className="truncate text-sm font-semibold">{title}</h3>
+        {subtitle && <p className="flex items-center gap-1 truncate text-xs text-muted">{subtitle}</p>}
         <div className="mt-1 flex items-center gap-2">
           {pct != null && (
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-light">
@@ -163,7 +164,7 @@ export default function ArtistSongsView({
     if (selected.type === 'features') return { name: t('songs.features'), songs: features };
     if (selected.type === 'group') {
       const group = bands.find((g) => `group:${g.id}` === selected.id);
-      return { name: group.name, songs: group.songs, hint: t('songs.groupHint', { band: group.name, name: artist.name }) };
+      return { name: group.name, songs: group.songs, hint: t('songs.groupHint', { band: group.band, name: artist.name }) };
     }
     return { name: t('songs.others'), songs: others, hint: readOnly ? null : t('songs.othersHint') };
   })();
@@ -227,6 +228,11 @@ export default function ArtistSongsView({
               imageUrl={group.imageUrl}
               icon={Users}
               title={group.name}
+              subtitle={
+                <>
+                  <Users size={11} className="shrink-0" /> {group.band}
+                </>
+              }
               heard={group.songs.length}
               active={selected?.id === `group:${group.id}`}
               onClick={() => setSelectedId(`group:${group.id}`)}

@@ -308,21 +308,53 @@ export async function getArtistSongs(supabase, userId, artistId) {
     const [{ data: groupArtists }, groupSongs] = await Promise.all([
       supabase.from('artists').select('id, name, image_url').in('id', groupIds),
       unmatched.length
-        ? fetchAllIn(() => supabase.from('songs').select('artist_id, name').not('spotify_track_id', 'is', null), 'artist_id', groupIds)
+        ? fetchAllIn(
+            () =>
+              supabase
+                .from('songs')
+                .select('artist_id, name, album_id, albums(name, image_url, release_date)')
+                .not('spotify_track_id', 'is', null),
+            'artist_id',
+            groupIds
+          )
         : [],
     ]);
-    const byGroup = new Map((groupArtists ?? []).map((g) => [g.id, { id: g.id, name: g.name, imageUrl: g.image_url, songs: [] }]));
+    const bandById = new Map((groupArtists ?? []).map((g) => [g.id, g]));
+    // One tile per band album ("JACKBOYS 2", with the band's name under
+    // it), so a song isn't shown under a band whose name happens to be an
+    // album's too (JACKBOYS the band vs. JACKBOYS the 2019 album). Songs the
+    // band put out on no album share a tile named after the band.
+    const tiles = new Map();
     const unmatchedSet = new Set(unmatched);
     for (const song of groupSongs ?? []) {
       const key = normalizeSongName(song.name);
       if (!unmatchedSet.has(key)) continue;
+      const band = bandById.get(song.artist_id);
+      if (!band) continue;
       unmatchedSet.delete(key); // first band to claim a song keeps it
       matchedNormalized.add(key);
+      const tileId = `${band.id}:${song.album_id ?? 'none'}`;
+      if (!tiles.has(tileId)) {
+        tiles.set(tileId, {
+          id: tileId,
+          name: song.albums?.name ?? band.name,
+          band: band.name,
+          imageUrl: song.albums?.image_url ?? band.image_url,
+          releaseDate: song.albums?.release_date ?? null,
+          songs: [],
+        });
+      }
       const heard = heardCounts.get(key);
-      byGroup.get(song.artist_id)?.songs.push({ name: heard.rawName, heard: true, count: heard.count });
+      tiles.get(tileId).songs.push({ name: heard.rawName, heard: true, count: heard.count });
     }
-    for (const group of byGroup.values()) {
-      if (group.songs.length) groups.push({ ...group, songs: group.songs.sort((a, b) => b.count - a.count) });
+    // Band by band, oldest album first.
+    const bandOrder = new Map((groupArtists ?? []).map((g, i) => [g.id, i]));
+    for (const tile of [...tiles.values()].sort(
+      (a, b) =>
+        bandOrder.get(a.id.split(':')[0]) - bandOrder.get(b.id.split(':')[0]) ||
+        (a.releaseDate ?? '9999').localeCompare(b.releaseDate ?? '9999')
+    )) {
+      groups.push({ ...tile, songs: tile.songs.sort((a, b) => b.count - a.count) });
     }
   }
 
